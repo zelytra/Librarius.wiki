@@ -26,6 +26,12 @@ know what you need.
    commit and pull request conventions, the checks that have to pass before a push.
 6. **[Deployment](https://github.com/zelytra/Librarius/wiki/Deployment)** — how a merge
    becomes a running instance, in short.
+7. **[API](https://github.com/zelytra/Librarius/wiki/API)** — the rules every resource
+   follows, and the endpoints by area.
+8. **[Imports](https://github.com/zelytra/Librarius/wiki/Imports)** — Booknode, Babelio, CSV,
+   the collector, and how a library is written and completed.
+9. **[Authentication & sessions](https://github.com/zelytra/Librarius/wiki/Authentication)**
+   — Keycloak, long-lived offline sessions, changing the realm.
 
 ## Beyond this wiki
 

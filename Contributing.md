@@ -68,8 +68,15 @@ things worth knowing before relying on it:
 | Scope | Tool | Expected on |
 |---|---|---|
 | Front-end unit / component | Vitest + Testing Library | Every new screen or shared component |
-| End-to-end | Playwright (`e2e/`) | The key user journeys |
+| End-to-end | Playwright (`e2e/`) | The key user journeys — run on `main` after a merge, not on pull requests; trigger the `e2e` workflow by hand on a branch when in doubt |
 | API integration | `@QuarkusTest` | Every new endpoint |
 | Data isolation | `@QuarkusTest`, two accounts | **Mandatory** on every user-scoped resource — another user's identifier must answer 404 |
 
 A bug fix ships together with the test that was failing before it.
+
+## Keeping this wiki current
+
+A change that alters the architecture, an endpoint, the data model, an import, the
+pipeline or how to run the project updates the matching page of this wiki **in the same
+piece of work**. The wiki is a separate git repository (`Librarius.wiki.git`); its pages are
+plain Markdown.

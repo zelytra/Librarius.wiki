@@ -59,7 +59,7 @@ for exactly where that effort stands.
 ## CI/CD, briefly
 
 Every pull request runs linting, type-checking, both test suites and a build. A merge into
-`main` builds and deploys to the staging environment, and a `vX.Y.Z` tag cuts a release
+`main` runs the end-to-end journeys, builds and deploys to the staging environment, and a `vX.Y.Z` tag cuts a release
 without deploying it — production is not open yet. The
 [Deployment](https://github.com/zelytra/Librarius/wiki/Deployment) page picks this up in
 more detail, and

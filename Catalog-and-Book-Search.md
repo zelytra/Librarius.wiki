@@ -1,57 +1,62 @@
 # Catalog & book search
 
-The **Discover** screen searches an external catalog rather than a table Librarius owns:
-books come from [Open Library](https://openlibrary.org/), manga from
-[AniList](https://anilist.co/). Neither needs an API key. This page explains how a search
-gets from the search box to a result, and where the data underneath it actually comes from.
+The **Discover** screen searches external catalogs rather than a table Librarius owns. This
+page explains how a search gets from the search box to a result, where the data comes from,
+and how imported titles get their missing details later.
 
-## Two providers, one shape
+## Three providers, one shape
 
-`CatalogAggregator` fans a search out to whichever provider matches the requested kind
-(`BOOK` goes to Open Library, `MANGA` to AniList), then normalises whatever comes back into
-this repository's own `work` / `edition` shape and de-duplicates it — first by ISBN13, then
-by a fuzzy match on title and author. The two providers do not index the same fields, so a
-search criterion one of them cannot honour is dropped for that provider rather than faked:
+`CatalogService` fans a search out to every provider at once (virtual threads, one call per
+provider, each bounded by `librarius.catalog.provider.call-timeout`), normalises the answers
+into `CatalogResult`, de-duplicates them — ISBN first, then folded title and author — and
+ranks the merged page before trimming it.
 
-| Criterion | Open Library (books) | AniList (manga) |
+| Provider | Covers | Notes |
 |---|---|---|
-| free text | yes | yes |
-| author | yes | yes, resolved through the author's own works |
-| year | yes | yes |
-| publisher | yes | no — AniList describes works, not editions |
-| language | yes | no |
-| ISBN | yes | no |
+| **Open Library** | books, every language | works and editions; the work reference lets a book list its other editions |
+| **BnF** (SRU, Dublin Core) | French books, BD | the French publishers' catalogue; authority headings put back in reading order |
+| **AniList** (GraphQL) | manga | staff credited by role (story, art), long-vowel spellings folded |
 
-A manga search that only fills in criteria AniList cannot use returns nothing, rather than a
-list of the most popular manga — a result that would look correct and would not be one.
+None needs an API key. A criterion a provider cannot honour (publisher on AniList, say) is
+dropped for that provider rather than faked.
 
-## Why there is a cache, and why it has two levels
+## Relevance
 
-A search first checks an in-process [Caffeine](https://github.com/ben-manes/caffeine) cache,
-then a PostgreSQL table (`catalog_cache`) before it ever calls Open Library or AniList. The
-second level exists because the first one does not survive a deploy: this project ships to
-`main` often, every merge replaces the running pod, and without a persistent cache the same
-popular searches would go back out to both providers' rate limits several times a day. A
-cached row expires after six hours for a search and twelve for upcoming releases. Full detail
-is in
-[`.claude/docs/DATA-MODEL.md`](https://github.com/zelytra/Librarius/blob/main/.claude/docs/DATA-MODEL.md).
+The providers' own orders disagree, so the merged page is re-ranked on the free text
+(`relevanceScorer`): an exact title first, then a title holding every word typed (volume
+numbers compared whole — "one piece 1" does not match tome 113), then a work **by a person
+whose name is the query** — the words must name one credited person, so an anthology
+crediting a "Frank Andriat" and a "Philippe Herbet" does not rank as Frank Herbert — then
+partial matches. Discover also shows the authors of the shared catalog the words name, above
+the titles (`GET /api/authors?q=`).
 
-## Where "upcoming releases" dates come from
+## Quota and cache
 
-`GET /api/catalog/upcoming` returns each provider's own release dates, which are
-overwhelmingly Japanese or English — there is no free, reliable source for **French**
-publisher release calendars (Glénat, Ki-oon, Kana, Pika…). Dates shown today are therefore
-labelled as indicative rather than presented as French release dates. A curated table for
-real French dates is a planned addition (see [Data model](https://github.com/zelytra/Librarius/wiki/Data-Model)),
-not something the external providers can supply.
+A caller has a quota (`RateLimiter`, 30 searches a minute and 500 a day by default, chart
+value `api.catalogQuota`): a scan or a search that reaches the providers spends it, one
+answered from Librarius's own data does not. Results are cached twice: in process
+(Caffeine) and in PostgreSQL (`catalog_cache`), so a deploy does not send every popular search
+back out to the providers. Details: [`.claude/docs/DATA-MODEL.md`](https://github.com/zelytra/Librarius/blob/main/.claude/docs/DATA-MODEL.md).
 
-## Known gaps
+## Scanning a barcode
 
-- **No rate limiting** on the search endpoint yet — a single user could exhaust the
-  instance's shared Open Library/AniList quota.
-- **No provider enrichment of existing editions** — a work's list of editions only grows
-  when a user adds one. There is no "ask the provider for other editions of this work" call
-  yet, because a work does not keep a provider reference.
+`GET /api/scan/{isbn}` (ISBN-13 or ISBN-10, check digit verified) answers whether the book
+is the reader's already, on their wishlist, or new — see [API](https://github.com/zelytra/Librarius/wiki/API#scan). Imported
+libraries carry no ISBN, so after the ISBN pass the catalog says what the book is and the
+library is searched again by title and author, then series and volume, then a reworded
+title with the same numbers.
 
-The full endpoint reference, including every query parameter, is in
-[`.claude/docs/API.md`](https://github.com/zelytra/Librarius/blob/main/.claude/docs/API.md#catalog-search).
+## Filling in imported titles
+
+Booknode and Babelio give a title, an author and a cover — no ISBN, length or publisher.
+`ImportEnricher` (scheduled, `librarius.imports.enrich.every`, 60 editions a run) looks each
+such edition up in the catalog and fills only what is missing, when the candidate is
+provably the same book. Until a library is filled in, the statistics estimate pages read from
+the known lengths and say so ("≈").
+
+## Upcoming releases
+
+Release dates are the providers' own — mostly Japanese or English editions. There is no free
+source of French publishers' calendars, so dates are shown as indicative.
+
+The endpoint reference is on the [API](https://github.com/zelytra/Librarius/wiki/API) page.
